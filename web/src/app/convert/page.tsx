@@ -1,6 +1,14 @@
 // 08 Convert(Pinch 시안). 하단 탭 가운데 Convert로 온다. 링크를 넣으면 처리 중 화면(S3)으로 간다.
+import type { Metadata } from "next";
 import Link from "next/link";
 import { LinkInputForm } from "../_components/link-input-form";
+
+export const metadata: Metadata = {
+  title: "Convert a cooking video to a recipe",
+  description:
+    "Paste a link from Instagram Reels or YouTube Shorts and Pinch turns the cooking video into a written recipe with ingredients, amounts and steps.",
+  alternates: { canonical: "/convert" },
+};
 
 export default function ConvertPage() {
   return (
