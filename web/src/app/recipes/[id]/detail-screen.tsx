@@ -94,7 +94,7 @@ export function DetailScreen() {
         {/* 업로드로 만든 레시피는 원본을 보관하지 않아서 sourceUrl이 비어 있다 → 카드 숨김 */}
         {recipe.sourceUrl && (
           <div className="mt-2 flex items-center gap-3 rounded-[22px] bg-card p-3">
-            <Thumb src={recipe.thumbnailUrl ?? sourceThumbnail(recipe.sourceUrl)} className="size-12 shrink-0 rounded-xl" />
+            <Thumb src={recipe.thumbnailUrl ?? sourceThumbnail(recipe.sourceUrl)} sizes="48px" className="size-12 shrink-0 rounded-xl" />
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span className="truncate text-sm font-medium">{recipe.title}</span>
               <span className="text-xs text-muted">{sourcePlatformLabel(recipe.sourceUrl)}</span>

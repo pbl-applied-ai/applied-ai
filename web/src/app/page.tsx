@@ -2,6 +2,7 @@
 // 검색엔진용 앱 정보(JSON-LD, schema.org WebApplication)를 같이 싣는다.
 import type { Metadata } from "next";
 import { HomeScreen } from "./_components/home-screen";
+import { getInitialFeatured } from "@/lib/featured-server";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL, pageMetadata } from "@/lib/site";
 
 export const metadata: Metadata = pageMetadata({ path: "/" });
@@ -18,14 +19,16 @@ const jsonLd = {
   offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
 };
 
-export default function Home() {
+export default async function Home() {
+  // 추천 묶음은 서버에서 몇 분 단위로 캐시해 HTML에 같이 그린다(표지 사진을 일찍 받게)
+  const initial = await getInitialFeatured();
   return (
     <>
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
       />
-      <HomeScreen />
+      <HomeScreen initial={initial} />
     </>
   );
 }

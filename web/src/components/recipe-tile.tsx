@@ -14,8 +14,22 @@ export function platformSticker(card: Pick<RecommendationCard, "platform">): str
 }
 
 /** 사진 자리. 썸네일이 있으면 사진, 없으면 요리명을 크게 쓴 색 블록 */
-export function RecipePhoto({ card, className, colorIndex = 0 }: { card: RecommendationCard; className: string; colorIndex?: number }) {
-  if (card.thumbnailUrl) return <Thumb src={card.thumbnailUrl} className={className} />;
+export function RecipePhoto({
+  card,
+  className,
+  colorIndex = 0,
+  sizes,
+  preload,
+}: {
+  card: RecommendationCard;
+  className: string;
+  colorIndex?: number;
+  /** 화면에 보이는 사진 폭(Thumb sizes) */
+  sizes?: string;
+  /** 첫 화면 큰 사진이면 true */
+  preload?: boolean;
+}) {
+  if (card.thumbnailUrl) return <Thumb src={card.thumbnailUrl} className={className} sizes={sizes} preload={preload} />;
   return (
     <span className={`flex items-end p-4 ${BLOCK_COLORS[colorIndex % BLOCK_COLORS.length]} ${className}`} aria-hidden="true">
       <span className="font-display line-clamp-4 text-[22px] leading-tight">{card.title}</span>
@@ -29,7 +43,7 @@ export function RecipeTile({ card, badge, colorIndex = 0 }: { card: Recommendati
     <li className="w-[226px] shrink-0 snap-start">
       <Link href={`/r/${encodeURIComponent(card.runId)}`} className="flex flex-col gap-2">
         <span className="relative block">
-          <RecipePhoto card={card} colorIndex={colorIndex} className="h-[214px] w-full rounded-[20px]" />
+          <RecipePhoto card={card} colorIndex={colorIndex} sizes="226px" className="h-[214px] w-full rounded-[20px]" />
           <span className="sticker absolute top-3 left-3 bg-card text-xs">{platformSticker(card)}</span>
           {corner && <span className="sticker absolute right-3 bottom-3 bg-orange text-sm">{corner}</span>}
         </span>

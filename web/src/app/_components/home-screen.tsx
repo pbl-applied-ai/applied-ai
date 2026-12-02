@@ -16,6 +16,7 @@ import { type Job, type RecipeSummary, type RecommendationGroup, type User, api 
 import { jobCards } from "@/lib/book";
 import { FEATURED_CHIPS, type FeaturedChipId } from "@/lib/featured";
 import { resolveEditorial } from "@/lib/home-editorial";
+import type { InitialFeatured } from "@/lib/featured-server";
 import { IssueHero } from "./issue-hero";
 import { type BookHidden, hideJob, readBookHidden } from "@/lib/book-hidden";
 import { recentJobIds } from "@/lib/recent-jobs";
@@ -33,11 +34,16 @@ interface Mine {
   hidden: BookHidden;
 }
 
-export function HomeScreen() {
+export function HomeScreen({ initial }: { initial?: InitialFeatured }) {
+  // 서버에서 받은 추천이 있으면 그걸로 바로 그린다(표지 사진이 HTML에 같이 실려 일찍 뜬다, #95 후속)
+  const hasInitial = !!initial && initial.groups.length > 0 && !!initial.today;
   const [user, setUser] = useState<User | null | undefined>(undefined); // undefined = 아직 모름
   const [mine, setMine] = useState<Mine | null>(null);
-  const [groups, setGroups] = useState<RecommendationGroup[]>([]);
-  const [today, setToday] = useState<Date | null>(null); // 특집 기한 비교용. 미리 렌더링 때는 읽지 않는다
+  const [groups, setGroups] = useState<RecommendationGroup[]>(hasInitial ? initial.groups : []);
+  // 특집 기한 비교용. 서버 값이 없으면 미리 렌더링 때는 읽지 않고 화면에서 정한다
+  const [today, setToday] = useState<Date | null>(hasInitial && initial.today ? new Date(initial.today) : null);
+  // 추천을 받기 전엔 특집·첫 줄 자리를 비워 둔다. 나중에 끼워 넣으면 아래 내용이 밀린다(Lighthouse 12/1 CLS 0.17)
+  const [recoLoaded, setRecoLoaded] = useState(hasInitial);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<FeaturedChipId>("all");
 
@@ -47,19 +53,22 @@ export function HomeScreen() {
       (u) => alive && setUser(u),
       () => alive && setUser(null),
     );
-    // 추천을 못 불러오면 묶음 칸만 숨긴다. 홈의 다른 부분은 그대로 쓴다
-    api.listRecommendations().then(
-      (g) => {
-        if (!alive) return;
-        setGroups(g);
-        setToday(new Date());
-      },
-      () => {},
-    );
+    // 서버에서 못 받았을 때만(목 모드·실패) 화면에서 부른다. 못 불러오면 묶음 칸만 숨긴다
+    if (!hasInitial) {
+      api.listRecommendations().then(
+        (g) => {
+          if (!alive) return;
+          setGroups(g);
+          setToday(new Date());
+          setRecoLoaded(true);
+        },
+        () => alive && setRecoLoaded(true),
+      );
+    }
     return () => {
       alive = false;
     };
-  }, []);
+  }, [hasInitial]);
 
   useEffect(() => {
     if (user === undefined) return;
@@ -180,6 +189,7 @@ export function HomeScreen() {
         })}
       </nav>
 
+      {!filtering && !recoLoaded && <RecoPlaceholder />}
       {!filtering && editorial.issue && <IssueHero issue={editorial.issue} />}
       {shown.map((group) => (
         <RecipeRow key={group.id} id={`reco-${group.id}`} title={group.title} cards={group.cards} />
@@ -238,4 +248,19 @@ async function loadSignedIn(): Promise<Pick<Mine, "jobs" | "recipes">> {
 async function loadGuestJobs(): Promise<Job[]> {
   const jobs = await Promise.all(recentJobIds().map((id) => api.getJob(id).catch(() => null)));
   return jobs.filter((j): j is Job => j !== null);
+}
+
+/** 추천을 받기 전 자리. 특집 카드 + 카드 줄 하나와 비슷한 높이라 받은 뒤에 아래 내용이 거의 안 밀린다 */
+function RecoPlaceholder() {
+  return (
+    <div aria-hidden="true">
+      <div className="px-6 pt-8">
+        <div className="h-[400px] rounded-[26px] bg-subtle" />
+      </div>
+      <div className="flex flex-col gap-3 px-6 pt-6">
+        <div className="h-7 w-40 rounded-full bg-subtle" />
+        <div className="h-[290px] w-[226px] rounded-[20px] bg-subtle" />
+      </div>
+    </div>
+  );
 }

@@ -41,5 +41,5 @@ export function SourceMeta({ run }: { run: Run }) {
 }
 
 export function SourceThumb({ run }: { run: Run }) {
-  return <Thumb src={run.thumbnailUrl} className="h-[74px] w-[58px] shrink-0 rounded-xl" />;
+  return <Thumb src={run.thumbnailUrl} sizes="58px" className="h-[74px] w-[58px] shrink-0 rounded-xl" />;
 }
