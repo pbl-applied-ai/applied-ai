@@ -1,9 +1,10 @@
 import type { Metadata, Viewport } from "next";
-import { Bagel_Fat_One, DM_Sans, Noto_Sans_KR } from "next/font/google";
+import { Bagel_Fat_One, DM_Sans } from "next/font/google";
 import { SITE_DESCRIPTION, SITE_KEYWORDS, SITE_NAME, SITE_TITLE, SITE_URL } from "@/lib/site";
 import "./globals.css";
 
-// Pinch 글꼴: 로고·큰 숫자·스티커 = Bagel Fat One, 나머지 = DM Sans. 한국어 영상 레시피는 Noto Sans KR로 보인다.
+// Pinch 글꼴: 로고·큰 숫자·스티커 = Bagel Fat One, 나머지 = DM Sans.
+// 서비스는 영어만이라 한글 웹폰트(Noto Sans KR)는 뺐다. 글자 범위 선언만 CSS 78KB(gzip)라 첫 화면을 막았다(12/1 Lighthouse).
 const bagel = Bagel_Fat_One({
   variable: "--font-bagel",
   weight: "400",
@@ -13,13 +14,6 @@ const bagel = Bagel_Fat_One({
 const dmSans = DM_Sans({
   variable: "--font-dm-sans",
   subsets: ["latin"],
-});
-
-const notoSansKr = Noto_Sans_KR({
-  variable: "--font-noto-sans-kr",
-  weight: ["400", "500", "700"],
-  subsets: ["latin"],
-  preload: false,
 });
 
 // SEO 기본값. 주소는 lib/site.ts(NEXT_PUBLIC_SITE_URL)에서 온다. 각 화면은 title만 주면 "… · Pinch"가 된다.
@@ -55,7 +49,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${bagel.variable} ${dmSans.variable} ${notoSansKr.variable} h-full antialiased`}>
+    <html lang="en" className={`${bagel.variable} ${dmSans.variable} h-full antialiased`}>
       <body className="min-h-full bg-background text-foreground">
         <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col">{children}</div>
       </body>

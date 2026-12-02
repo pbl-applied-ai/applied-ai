@@ -47,8 +47,7 @@
   --color-lime: var(--lime);
   --color-lime-tint: var(--lime-tint);
   --color-lime-ink: var(--lime-ink);
-  /* 한국어 영상 레시피도 보이게 Noto Sans KR을 뒤에 둔다 */
-  --font-sans: var(--font-dm-sans), var(--font-noto-sans-kr), system-ui, sans-serif;
+  --font-sans: var(--font-dm-sans), system-ui, sans-serif;
   --font-display: var(--font-bagel), var(--font-dm-sans), sans-serif;
 }
 
