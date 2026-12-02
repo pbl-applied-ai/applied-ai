@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveThumbnail, thumbnailForSource } from "./thumbnail";
+import { canOptimizeThumbnail, resolveThumbnail, thumbnailForSource } from "./thumbnail";
 
 const BASE = "https://proj.supabase.co/";
 
@@ -23,5 +23,19 @@ describe("thumbnailForSource", () => {
     );
     expect(thumbnailForSource("https://www.youtube.com/shorts/eR1i6g4zoQ0", BASE)).toBe("https://i.ytimg.com/vi/eR1i6g4zoQ0/hqdefault.jpg");
     expect(thumbnailForSource("", BASE)).toBeNull();
+  });
+});
+
+describe("canOptimizeThumbnail", () => {
+  it("Supabase 썸네일 버킷과 YouTube 썸네일만 줄여 보낸다", () => {
+    expect(canOptimizeThumbnail("https://abc.supabase.co/storage/v1/object/public/thumbnails/instagram/x.jpg")).toBe(true);
+    expect(canOptimizeThumbnail("https://i.ytimg.com/vi/eR1i6g4zoQ0/hqdefault.jpg")).toBe(true);
+  });
+
+  it("다른 버킷·호스트·http·이상한 값은 원본 그대로", () => {
+    expect(canOptimizeThumbnail("https://abc.supabase.co/storage/v1/object/public/uploads/x.mp4")).toBe(false);
+    expect(canOptimizeThumbnail("https://example.com/a.jpg")).toBe(false);
+    expect(canOptimizeThumbnail("http://i.ytimg.com/vi/a/hqdefault.jpg")).toBe(false);
+    expect(canOptimizeThumbnail("/local.jpg")).toBe(false);
   });
 });

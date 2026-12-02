@@ -79,7 +79,7 @@ function CoverStory({ story }: { story: ResolvedStory }) {
   return (
     <Link href={`/r/${encodeURIComponent(story.card.runId)}`} className="mx-6 mt-6 flex flex-col overflow-hidden rounded-[26px] bg-card">
       <span className="relative block">
-        <RecipePhoto card={story.card} className="h-[300px] w-full" />
+        <RecipePhoto card={story.card} sizes="448px" preload className="h-[300px] w-full" />
         <span className="sticker absolute top-4 left-4 bg-card text-xs">{platformSticker(story.card)}</span>
       </span>
       <span className="flex flex-col gap-1.5 px-5 pt-4 pb-5">
@@ -95,7 +95,7 @@ function CoverStory({ story }: { story: ResolvedStory }) {
 function StoryRow({ story, colorIndex }: { story: ResolvedStory; colorIndex: number }) {
   return (
     <Link href={`/r/${encodeURIComponent(story.card.runId)}`} className="flex gap-3 rounded-[22px] bg-card p-3">
-      <RecipePhoto card={story.card} colorIndex={colorIndex} className="h-[104px] w-[96px] shrink-0 rounded-[16px] [&_span]:text-[13px]" />
+      <RecipePhoto card={story.card} colorIndex={colorIndex} sizes="96px" className="h-[104px] w-[96px] shrink-0 rounded-[16px] [&_span]:text-[13px]" />
       <span className="flex min-w-0 flex-col justify-center gap-1">
         {story.kicker && <span className="text-[10.5px] font-bold tracking-[0.12em] text-pink-ink">{story.kicker}</span>}
         <span className="line-clamp-2 text-[16px] leading-snug font-bold">{story.headline ?? story.card.title}</span>

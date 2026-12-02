@@ -9,7 +9,7 @@ export function IssueHero({ issue }: { issue: ResolvedIssue }) {
     <section aria-labelledby="issue-title" className="px-6 pt-8">
       <Link href={`/issue/${encodeURIComponent(issue.slug)}`} className="flex flex-col overflow-hidden rounded-[26px] bg-card">
         <span className="relative block">
-          <RecipePhoto card={issue.cover.card} className="h-[260px] w-full" />
+          <RecipePhoto card={issue.cover.card} sizes="400px" preload className="h-[260px] w-full" />
           <span className="sticker absolute top-4 left-4 -rotate-3 bg-pink text-sm">{issue.label}</span>
         </span>
         <span className="flex flex-col gap-2 px-5 pt-4 pb-5">

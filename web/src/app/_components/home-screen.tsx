@@ -38,6 +38,8 @@ export function HomeScreen() {
   const [mine, setMine] = useState<Mine | null>(null);
   const [groups, setGroups] = useState<RecommendationGroup[]>([]);
   const [today, setToday] = useState<Date | null>(null); // 특집 기한 비교용. 미리 렌더링 때는 읽지 않는다
+  // 추천을 받기 전엔 특집·첫 줄 자리를 비워 둔다. 나중에 끼워 넣으면 아래 내용이 밀린다(Lighthouse 12/1 CLS 0.17)
+  const [recoLoaded, setRecoLoaded] = useState(false);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<FeaturedChipId>("all");
 
@@ -53,8 +55,9 @@ export function HomeScreen() {
         if (!alive) return;
         setGroups(g);
         setToday(new Date());
+        setRecoLoaded(true);
       },
-      () => {},
+      () => alive && setRecoLoaded(true),
     );
     return () => {
       alive = false;
@@ -180,6 +183,7 @@ export function HomeScreen() {
         })}
       </nav>
 
+      {!filtering && !recoLoaded && <RecoPlaceholder />}
       {!filtering && editorial.issue && <IssueHero issue={editorial.issue} />}
       {shown.map((group) => (
         <RecipeRow key={group.id} id={`reco-${group.id}`} title={group.title} cards={group.cards} />
@@ -238,4 +242,19 @@ async function loadSignedIn(): Promise<Pick<Mine, "jobs" | "recipes">> {
 async function loadGuestJobs(): Promise<Job[]> {
   const jobs = await Promise.all(recentJobIds().map((id) => api.getJob(id).catch(() => null)));
   return jobs.filter((j): j is Job => j !== null);
+}
+
+/** 추천을 받기 전 자리. 특집 카드 + 카드 줄 하나와 비슷한 높이라 받은 뒤에 아래 내용이 거의 안 밀린다 */
+function RecoPlaceholder() {
+  return (
+    <div aria-hidden="true">
+      <div className="px-6 pt-8">
+        <div className="h-[400px] rounded-[26px] bg-subtle" />
+      </div>
+      <div className="flex flex-col gap-3 px-6 pt-6">
+        <div className="h-7 w-40 rounded-full bg-subtle" />
+        <div className="h-[290px] w-[226px] rounded-[20px] bg-subtle" />
+      </div>
+    </div>
+  );
 }

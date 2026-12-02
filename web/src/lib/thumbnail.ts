@@ -6,6 +6,19 @@ import { checkShortsUrl, sourceThumbnail } from "./shorts";
 const STORAGE_PREFIX = "/storage/v1/object/public/thumbnails/";
 const UPLOAD_SOURCE = /^upload:([0-9a-f-]{36})$/;
 
+/** next/image로 줄여 보낼 수 있는 주소인지. next.config.ts images.remotePatterns와 같은 규칙이다(밖이면 원본 그대로 보여 준다). */
+export function canOptimizeThumbnail(src: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(src);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== "https:") return false;
+  if (url.hostname.endsWith(".supabase.co")) return url.pathname.startsWith(STORAGE_PREFIX);
+  return url.hostname === "i.ytimg.com" && url.pathname.startsWith("/vi/");
+}
+
 /** RPC(run_thumbnail)가 준 값. '/storage/...'로 시작하는 상대 경로면 Supabase 주소를 앞에 붙인다. */
 export function resolveThumbnail(value: string | null | undefined, supabaseUrl: string): string | null {
   if (!value) return null;
