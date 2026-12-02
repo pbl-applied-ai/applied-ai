@@ -64,8 +64,8 @@ test('readScreenText reads frames in batches and returns timed O segments', asyn
   assert.equal(out.usage.total_tokens, 24);
 });
 
-test('readScreenText sends batches at once and keeps frame order when a later batch answers first', async () => {
-  const texts = Array.from({ length: 40 }, (_, i) => (i < 15 ? 'Salt' : i < 30 ? 'Pepper' : 'Oil'));
+test('readScreenText sends at most 3 batches at once and keeps frame order when a later batch answers first', async () => {
+  const texts = Array.from({ length: 90 }, (_, i) => (i < 15 ? 'Salt' : i < 30 ? 'Pepper' : 'Oil'));
   const answer = vision(texts);
   let open = 0;
   let most = 0;
@@ -78,10 +78,10 @@ test('readScreenText sends batches at once and keeps frame order when a later ba
     open -= 1;
     return answer(url, init);
   };
-  const out = await readScreenText({ bytes: new Uint8Array(1) }, { env: OCR_ENV, fetchImpl: slow, sample: async () => frames(40) });
+  const out = await readScreenText({ bytes: new Uint8Array(1) }, { env: OCR_ENV, fetchImpl: slow, sample: async () => frames(90) });
   assert.equal(most, 3);
-  assert.deepEqual(out.segments.map((s) => [s.text, s.startMs, s.endMs]), [['Salt', 0, 15000], ['Pepper', 15000, 30000], ['Oil', 30000, 40000]]);
-  assert.equal(out.usage.total_tokens, 36);
+  assert.deepEqual(out.segments.map((s) => [s.text, s.startMs, s.endMs]), [['Salt', 0, 15000], ['Pepper', 15000, 30000], ['Oil', 30000, 90000]]);
+  assert.equal(out.usage.total_tokens, 72);
 });
 
 test('readScreenText fails the stage when one batch fails', async () => {
