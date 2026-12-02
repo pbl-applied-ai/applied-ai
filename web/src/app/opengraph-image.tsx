@@ -1,8 +1,8 @@
 // 링크 공유 미리보기 이미지(카톡·X·슬랙 등). 로고 스티커 + 한 줄 소개. 외부 글꼴을 받지 않고 기본 글꼴로 그린다.
 import { ImageResponse } from "next/og";
-import { SITE_TAGLINE } from "@/lib/site";
+import { SITE_IMAGE_ALT, SITE_TAGLINE } from "@/lib/site";
 
-export const alt = "Pinch: turn cooking Reels and Shorts into recipes";
+export const alt = SITE_IMAGE_ALT;
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 

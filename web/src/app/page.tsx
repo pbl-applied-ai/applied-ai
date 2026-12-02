@@ -2,9 +2,9 @@
 // 검색엔진용 앱 정보(JSON-LD, schema.org WebApplication)를 같이 싣는다.
 import type { Metadata } from "next";
 import { HomeScreen } from "./_components/home-screen";
-import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
+import { SITE_DESCRIPTION, SITE_NAME, SITE_URL, pageMetadata } from "@/lib/site";
 
-export const metadata: Metadata = { alternates: { canonical: "/" } };
+export const metadata: Metadata = pageMetadata({ path: "/" });
 
 const jsonLd = {
   "@context": "https://schema.org",

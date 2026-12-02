@@ -3,17 +3,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { HOME_EDITORIAL } from "@/content/home";
+import { pageMetadata } from "@/lib/site";
 import { IssueScreen } from "./issue-screen";
 
 // 검색·공유용 제목. 특집은 한 번에 한 호만 열려 있어서(content/home.ts) params 없이 지금 호를 쓴다.
 // params를 읽으면 Cache Components에서 메타데이터가 요청 시점으로 밀린다.
 const issue = HOME_EDITORIAL.issue;
 export const metadata: Metadata = issue
-  ? {
-      title: issue.title,
-      description: issue.dek,
-      alternates: { canonical: `/issue/${issue.slug}` },
-    }
+  ? pageMetadata({ title: issue.title, description: issue.dek, path: `/issue/${issue.slug}` })
   : { robots: { index: false } };
 
 // 지금 호를 빌드 때 미리 그려서 제목·설명 태그가 <head>에 바로 들어가게 한다(검색엔진·공유 미리보기용)
