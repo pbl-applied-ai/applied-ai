@@ -194,13 +194,14 @@ export async function readScreenText(video, { env = process.env, fetchImpl = fet
   if (!apiKey) throw ocrError('Set OPENAI_API_KEY to read on-screen text.', 'ocr_config');
   const model = env.OCR_MODEL || OCR_MODEL;
   const { frames, everyMs } = await sample(video.bytes, { durationMs });
-  const texts = [];
+  // Batches are sent all at once: one after another, a 90-frame video waited for six replies in a row and
+  // this stage took most of a job's time. Texts keep frame order, and one failed batch fails the stage as before.
+  const starts = [];
+  for (let i = 0; i < frames.length; i += BATCH) starts.push(i);
+  const outs = await Promise.all(starts.map((i) => readBatch(frames.slice(i, i + BATCH), i, { apiKey, model, fetchImpl })));
+  const texts = outs.flatMap((out) => out.texts);
   const usage = { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 };
-  for (let i = 0; i < frames.length; i += BATCH) {
-    const out = await readBatch(frames.slice(i, i + BATCH), i, { apiKey, model, fetchImpl });
-    texts.push(...out.texts);
-    for (const k of Object.keys(usage)) usage[k] += out.usage?.[k] ?? 0;
-  }
+  for (const out of outs) for (const k of Object.keys(usage)) usage[k] += out.usage?.[k] ?? 0;
   // A frame a quarter of the way in is the thumbnail of an upload: the first frames are often a black intro.
   const cover = frames[Math.min(frames.length - 1, Math.floor(frames.length / 4))]?.jpeg ?? null;
   return { segments: ocrSegments(mergeFrameTexts(texts, everyMs)), model, frames: frames.length, everyMs, usage, cover };

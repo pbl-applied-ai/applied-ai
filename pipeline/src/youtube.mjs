@@ -215,6 +215,27 @@ export function pickVideoFormat(formats) {
   return enough[0] ?? mp4.sort((a, b) => side(b) - side(a))[0] ?? null;
 }
 
+const RANGE_BYTES = 10 * 1024 * 1024;
+
+// The file's URL with a range query for each part of at most RANGE_BYTES.
+export function rangeUrls(url, size) {
+  const out = [];
+  for (let start = 0; start < size; start += RANGE_BYTES) {
+    out.push(`${url}${url.includes('?') ? '&' : '?'}range=${start}-${Math.min(size, start + RANGE_BYTES) - 1}`);
+  }
+  return out;
+}
+
+function concat(chunks) {
+  const out = new Uint8Array(chunks.reduce((n, c) => n + c.byteLength, 0));
+  let at = 0;
+  for (const c of chunks) {
+    out.set(c, at);
+    at += c.byteLength;
+  }
+  return out;
+}
+
 // { video } or { video: null, reason, lost }. lost: a download failed midway, so a later run may get it.
 export async function fetchVideoFile(videoId, { fetchImpl = fetch, timeoutMs = YOUTUBE_TIMEOUT_MS, maxBytes = MAX_VIDEO_BYTES } = {}) {
   let lost = false;
@@ -234,17 +255,23 @@ export async function fetchVideoFile(videoId, { fetchImpl = fetch, timeoutMs = Y
     const sd = player.streamingData;
     const format = pickVideoFormat([...(sd?.formats || []), ...(sd?.adaptiveFormats || [])]);
     if (!format) continue;
-    if (Number(format.contentLength) > maxBytes) return { video: null, reason: 'video_too_large' };
-    const file = await request(fetchImpl, format.url, { headers: { 'user-agent': client.userAgent } }, VIDEO_TIMEOUT_MS);
-    if (file.error) lost = true;
-    if (!file.res?.ok) continue;
-    let bytes;
-    try {
-      bytes = new Uint8Array(await file.res.arrayBuffer());
-    } catch {
-      lost = true;
-      continue;
-    }
+    const size = Number(format.contentLength) || 0;
+    if (size > maxBytes) return { video: null, reason: 'video_too_large' };
+    // A plain request is served slowly (a 2.4 MB short took 30 s); the same file asked for with a range
+    // query comes in under a second. Ranges are capped, so a big file is asked for in parts, all at once.
+    const parts = size ? rangeUrls(format.url, size) : [format.url];
+    const got = await Promise.all(parts.map(async (url) => {
+      const file = await request(fetchImpl, url, { headers: { 'user-agent': client.userAgent } }, VIDEO_TIMEOUT_MS);
+      if (!file.res?.ok) return { error: Boolean(file.error) };
+      try {
+        return { bytes: new Uint8Array(await file.res.arrayBuffer()) };
+      } catch {
+        return { error: true };
+      }
+    }));
+    if (got.some((g) => g.error)) lost = true;
+    if (got.some((g) => !g.bytes)) continue;
+    const bytes = got.length === 1 ? got[0].bytes : concat(got.map((g) => g.bytes));
     if (bytes.byteLength > maxBytes) return { video: null, reason: 'video_too_large' };
     if (!bytes.byteLength) continue;
     return { video: { bytes, filename: 'video.mp4', mime: 'video/mp4', height: format.height, width: format.width } };
