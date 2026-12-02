@@ -6,8 +6,17 @@ import { checkShortsUrl, sourceThumbnail } from "./shorts";
 const STORAGE_PREFIX = "/storage/v1/object/public/thumbnails/";
 const UPLOAD_SOURCE = /^upload:([0-9a-f-]{36})$/;
 
-/** next/image로 줄여 보낼 수 있는 주소인지. next.config.ts images.remotePatterns와 같은 규칙이다(밖이면 원본 그대로 보여 준다). */
-export function canOptimizeThumbnail(src: string): boolean {
+const hostOf = (value: string | undefined): string | null => {
+  try {
+    return new URL(value ?? "").hostname;
+  } catch {
+    return null;
+  }
+};
+
+/** next/image로 줄여 보낼 수 있는 주소인지. next.config.ts images.remotePatterns와 같은 규칙이다(밖이면 원본 그대로 보여 준다).
+ *  Supabase는 우리 프로젝트(NEXT_PUBLIC_SUPABASE_URL) 주소만 된다. */
+export function canOptimizeThumbnail(src: string, supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL): boolean {
   let url: URL;
   try {
     url = new URL(src);
@@ -15,7 +24,8 @@ export function canOptimizeThumbnail(src: string): boolean {
     return false;
   }
   if (url.protocol !== "https:") return false;
-  if (url.hostname.endsWith(".supabase.co")) return url.pathname.startsWith(STORAGE_PREFIX);
+  const ours = hostOf(supabaseUrl);
+  if (ours && url.hostname === ours) return url.pathname.startsWith(STORAGE_PREFIX);
   return url.hostname === "i.ytimg.com" && url.pathname.startsWith("/vi/");
 }
 
