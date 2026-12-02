@@ -10,11 +10,14 @@ import { HOME_EDITORIAL } from "@/content/home";
 import { type RecommendationGroup, api } from "@/lib/api";
 import { type ResolvedIssue, type ResolvedStory, cardIndex, resolveIssue } from "@/lib/home-editorial";
 
-export function IssueScreen() {
+export function IssueScreen({ initialGroups }: { initialGroups?: RecommendationGroup[] }) {
   const { slug } = useParams<{ slug: string }>();
-  const [groups, setGroups] = useState<RecommendationGroup[] | null>(null);
+  // 서버에서 받은 추천이 있으면 바로 그린다. 없으면(목 모드·실패) 화면에서 부른다
+  const hasInitial = !!initialGroups && initialGroups.length > 0;
+  const [groups, setGroups] = useState<RecommendationGroup[] | null>(hasInitial ? initialGroups : null);
 
   useEffect(() => {
+    if (hasInitial) return;
     let alive = true;
     api.listRecommendations().then(
       (g) => alive && setGroups(g),
@@ -23,7 +26,7 @@ export function IssueScreen() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [hasInitial]);
 
   const source = HOME_EDITORIAL.issue?.slug === slug ? HOME_EDITORIAL.issue : null;
   if (!source) return <Missing />;

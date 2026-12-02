@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { HOME_EDITORIAL } from "@/content/home";
+import { getInitialFeatured } from "@/lib/featured-server";
 import { pageMetadata } from "@/lib/site";
 import { IssueScreen } from "./issue-screen";
 
@@ -18,7 +19,9 @@ export function generateStaticParams() {
   return [{ slug: issue?.slug ?? "none" }];
 }
 
-export default function IssuePage() {
+export default async function IssuePage() {
+  // 추천 묶음을 서버에서 받아 표지 사진이 HTML에 같이 실리게 한다(홈과 같은 캐시)
+  const initial = await getInitialFeatured();
   return (
     <main className="flex flex-1 flex-col">
       <header className="flex items-center gap-1 px-2 py-3">
@@ -29,7 +32,7 @@ export default function IssuePage() {
         </Link>
       </header>
       <Suspense fallback={<div className="flex-1" />}>
-        <IssueScreen />
+        <IssueScreen initialGroups={initial.groups} />
       </Suspense>
     </main>
   );
