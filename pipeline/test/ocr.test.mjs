@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mergeFrameTexts, ocrEnabled, readScreenText } from '../src/ocr.mjs';
-import { fetchVideoFile, pickVideoFormat } from '../src/youtube.mjs';
+import { fetchVideoFile, pickVideoFormat, rangeUrls } from '../src/youtube.mjs';
 import { reelVideo } from '../src/instagram.mjs';
 import { runPipeline } from '../src/pipeline.mjs';
 import { renderForPrompt } from '../src/segments.mjs';
@@ -62,6 +62,37 @@ test('readScreenText reads frames in batches and returns timed O segments', asyn
     { id: 'O02', kind: 'ocr', startMs: 18000, endMs: 20000, text: 'Bake 15 min' },
   ]);
   assert.equal(out.usage.total_tokens, 24);
+});
+
+test('readScreenText sends at most 3 batches at once and keeps frame order when a later batch answers first', async () => {
+  const texts = Array.from({ length: 90 }, (_, i) => (i < 15 ? 'Salt' : i < 30 ? 'Pepper' : 'Oil'));
+  const answer = vision(texts);
+  let open = 0;
+  let most = 0;
+  // The first batch answers last, so the result is only in order if it is put back by position.
+  const slow = async (url, init) => {
+    open += 1;
+    most = Math.max(most, open);
+    const first = JSON.parse(init.body).messages[1].content[0].text.startsWith('Frames 1 ');
+    await new Promise((r) => setTimeout(r, first ? 30 : 5));
+    open -= 1;
+    return answer(url, init);
+  };
+  const out = await readScreenText({ bytes: new Uint8Array(1) }, { env: OCR_ENV, fetchImpl: slow, sample: async () => frames(90) });
+  assert.equal(most, 3);
+  assert.deepEqual(out.segments.map((s) => [s.text, s.startMs, s.endMs]), [['Salt', 0, 15000], ['Pepper', 15000, 30000], ['Oil', 30000, 90000]]);
+  assert.equal(out.usage.total_tokens, 72);
+});
+
+test('readScreenText fails the stage when one batch fails', async () => {
+  const answer = vision(Array(20).fill('x'));
+  const failSecond = async (url, init) => (JSON.parse(init.body).messages[1].content[0].text.startsWith('Frames 16 ')
+    ? { ok: false, status: 503, json: async () => ({ error: { message: 'busy' } }) }
+    : answer(url, init));
+  await assert.rejects(
+    readScreenText({ bytes: new Uint8Array(1) }, { env: OCR_ENV, fetchImpl: failSecond, sample: async () => frames(20) }),
+    (err) => err.reason === 'ocr_transient' && err.retry === true,
+  );
 });
 
 test('the smallest MP4 with a short side of 360px or more is picked', () => {
@@ -187,6 +218,27 @@ test('a YouTube video without a size is checked after the download', async () =>
   assert.deepEqual(await fetchVideoFile('AbCdEfGhIj0', { fetchImpl: youtube(big), maxBytes: 10 }), { video: null, reason: 'video_too_large' });
   const ok = await fetchVideoFile('AbCdEfGhIj0', { fetchImpl: youtube(big), maxBytes: 11 });
   assert.equal(ok.video.bytes.byteLength, 11);
+});
+
+test('a YouTube video with a known size is asked for with range queries and put back together', async () => {
+  assert.deepEqual(rangeUrls('https://v.example/f.mp4?a=1', 25 * 1024 * 1024), [
+    'https://v.example/f.mp4?a=1&range=0-10485759',
+    'https://v.example/f.mp4?a=1&range=10485760-20971519',
+    'https://v.example/f.mp4?a=1&range=20971520-26214399',
+  ]);
+  const asked = [];
+  const file = async () => {
+    throw new Error('unused');
+  };
+  const fetchImpl = async (url, init) => {
+    if (url.includes('/player')) return youtube(file, { contentLength: '6' })(url, init);
+    asked.push(url);
+    const [a, b] = url.match(/range=(\d+)-(\d+)/).slice(1).map(Number);
+    return { ok: true, status: 200, arrayBuffer: async () => Uint8Array.from({ length: b - a + 1 }, (_, i) => a + i).buffer };
+  };
+  const out = await fetchVideoFile('AbCdEfGhIj0', { fetchImpl });
+  assert.deepEqual(asked, ['https://v.example/f.mp4?range=0-5']);
+  assert.deepEqual([...out.video.bytes], [0, 1, 2, 3, 4, 5]);
 });
 
 test('a reel video that failed for a passing reason is marked lost', async () => {

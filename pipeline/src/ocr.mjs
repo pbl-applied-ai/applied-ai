@@ -16,6 +16,8 @@ export const FRAME_EVERY_MS = 1000;
 export const MAX_FRAMES = 90;
 const FRAME_WIDTH = 540;
 const BATCH = 15;
+// Batches in flight at once. All six of a long video at once, times a few users, risks OpenAI 429s (#94 review).
+const PARALLEL = 3;
 const TIMEOUT_MS = 120_000;
 const FFMPEG_TIMEOUT_MS = 60_000;
 
@@ -194,13 +196,28 @@ export async function readScreenText(video, { env = process.env, fetchImpl = fet
   if (!apiKey) throw ocrError('Set OPENAI_API_KEY to read on-screen text.', 'ocr_config');
   const model = env.OCR_MODEL || OCR_MODEL;
   const { frames, everyMs } = await sample(video.bytes, { durationMs });
-  const texts = [];
+  // Up to PARALLEL batches are sent at once: one after another, a 90-frame video waited for six replies in a
+  // row and this stage took most of a job's time. Texts keep frame order, and one failed batch fails the stage as before.
+  const starts = [];
+  for (let i = 0; i < frames.length; i += BATCH) starts.push(i);
+  const outs = new Array(starts.length);
+  let next = 0;
+  let failed = false;
+  const lane = async () => {
+    while (!failed && next < starts.length) {
+      const n = next++;
+      try {
+        outs[n] = await readBatch(frames.slice(starts[n], starts[n] + BATCH), starts[n], { apiKey, model, fetchImpl });
+      } catch (err) {
+        failed = true;
+        throw err;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(PARALLEL, starts.length) }, lane));
+  const texts = outs.flatMap((out) => out.texts);
   const usage = { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 };
-  for (let i = 0; i < frames.length; i += BATCH) {
-    const out = await readBatch(frames.slice(i, i + BATCH), i, { apiKey, model, fetchImpl });
-    texts.push(...out.texts);
-    for (const k of Object.keys(usage)) usage[k] += out.usage?.[k] ?? 0;
-  }
+  for (const out of outs) for (const k of Object.keys(usage)) usage[k] += out.usage?.[k] ?? 0;
   // A frame a quarter of the way in is the thumbnail of an upload: the first frames are often a black intro.
   const cover = frames[Math.min(frames.length - 1, Math.floor(frames.length / 4))]?.jpeg ?? null;
   return { segments: ocrSegments(mergeFrameTexts(texts, everyMs)), model, frames: frames.length, everyMs, usage, cover };
