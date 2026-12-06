@@ -150,13 +150,75 @@ export async function reelMedia(reel, { fetchImpl = fetch } = {}) {
 
 // The reel's video for reading on-screen text (KAN-51). Speech recognition prefers the audio file, so the
 // video is read separately; when speech already fell back to the video, that file is reused.
+// Instagram's CDN sends a video at about playback speed (12/5: 0.5 MB/s, 47 MB in 83 s, no faster in parallel
+// ranges), so a long reel kept OCR waiting a minute or failing at the timeout. The download stops after
+// OCR_VIDEO_BUDGET_MS and OCR reads the part that arrived: reels put the index (moov) first, so the front
+// plays on its own. Recipes show the ingredients early, and the result is kept like any other (partial_video).
+// 30 s lets reels up to about half a minute arrive whole; 20 s cut those too and saved little (12/5).
 export const MAX_REEL_VIDEO_BYTES = 60 * 1024 * 1024;
+export const OCR_VIDEO_BUDGET_MS = 30_000;
 
-export async function reelVideo(reel, { media = null, fetchImpl = fetch } = {}) {
+// Top-level mp4 boxes of the front of a file: playable alone when moov comes before the first mdat.
+export function playableHead(bytes) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  for (let at = 0; at + 8 <= bytes.byteLength; ) {
+    const size = view.getUint32(at);
+    const type = String.fromCharCode(...bytes.subarray(at + 4, at + 8));
+    if (type === 'moov') return true;
+    if (type === 'mdat' || size < 8) return false;
+    at += size;
+  }
+  return false;
+}
+
+const join = (chunks, length) => {
+  const out = new Uint8Array(length);
+  let at = 0;
+  for (const c of chunks) {
+    out.set(c, at);
+    at += c.byteLength;
+  }
+  return out;
+};
+
+// Like download, but stops at budgetMs and keeps what arrived when that front can be read: { bytes, partial }
+// with partial the share of the file that arrived.
+async function downloadWithin(url, fetchImpl, maxBytes, budgetMs) {
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), budgetMs);
+  const chunks = [];
+  let got = 0;
+  let total = null;
+  try {
+    const res = await fetchImpl(url, { signal: stop.signal });
+    if (!res.ok) return { transient: isTransientStatus(res.status) || res.status === 408 };
+    total = Number(res.headers?.get?.('content-length')) || null;
+    if (total > maxBytes) return { transient: false };
+    if (!res.body) {
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      return bytes.byteLength && bytes.byteLength <= maxBytes ? { bytes } : { transient: false };
+    }
+    for await (const chunk of res.body) {
+      chunks.push(chunk);
+      got += chunk.byteLength;
+      if (got > maxBytes) return { transient: false };
+    }
+    return got ? { bytes: join(chunks, got) } : { transient: false };
+  } catch {
+    if (!stop.signal.aborted || !got) return { transient: true };
+    const bytes = join(chunks, got);
+    if (!playableHead(bytes)) return { transient: true };
+    return { bytes, partial: total ? Math.round((got / total) * 100) / 100 : null };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function reelVideo(reel, { media = null, fetchImpl = fetch, budgetMs = OCR_VIDEO_BUDGET_MS } = {}) {
   if (media?.filename === 'video.mp4') return { video: media };
   if (!reel.videoUrl) return { video: null, reason: 'no_video' };
-  const out = await download(reel.videoUrl, fetchImpl, MAX_REEL_VIDEO_BYTES);
-  if (out.bytes) return { video: { bytes: out.bytes, filename: 'video.mp4', mime: 'video/mp4' } };
+  const out = await downloadWithin(reel.videoUrl, fetchImpl, MAX_REEL_VIDEO_BYTES, budgetMs);
+  if (out.bytes) return { video: { bytes: out.bytes, filename: 'video.mp4', mime: 'video/mp4', ...('partial' in out && { partial: out.partial }) } };
   return { video: null, reason: 'no_video', ...(out.transient && { lost: true }) };
 }
 

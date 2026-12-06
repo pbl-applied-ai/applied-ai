@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mergeFrameTexts, ocrEnabled, readScreenText } from '../src/ocr.mjs';
 import { fetchVideoFile, pickVideoFormat, rangeUrls } from '../src/youtube.mjs';
-import { reelVideo } from '../src/instagram.mjs';
+import { playableHead, reelVideo } from '../src/instagram.mjs';
 import { runPipeline } from '../src/pipeline.mjs';
 import { renderForPrompt } from '../src/segments.mjs';
 import { toEvidenceBundle } from '../src/team-schema.mjs';
@@ -270,4 +270,61 @@ test('without OCR=on the stage is skipped as ocr_off and nothing is downloaded',
 test('readScreenText hands back a frame a quarter of the way in as the upload thumbnail', async () => {
   const out = await readScreenText({ bytes: new Uint8Array(1) }, { env: OCR_ENV, fetchImpl: vision(Array(20).fill(''), []), sample: async () => frames(20) });
   assert.deepEqual(out.cover, new Uint8Array([5]));
+});
+
+// mp4 top-level box: 4-byte size + 4-byte type + body.
+const box = (type, size = 16) => {
+  const b = new Uint8Array(size);
+  new DataView(b.buffer).setUint32(0, size);
+  b.set([...type].map((c) => c.charCodeAt(0)), 4);
+  return b;
+};
+const glue = (...parts) => {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.byteLength, 0));
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.byteLength;
+  }
+  return out;
+};
+// A video link that sends the given chunks, then stalls like Instagram's paced CDN until the request is aborted.
+const stalling = (chunks, total) => async (url, { signal }) => ({
+  ok: true,
+  status: 200,
+  headers: new Headers({ 'content-length': String(total) }),
+  body: (async function* () {
+    for (const c of chunks) yield c;
+    await new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted'))));
+  })(),
+});
+
+test('the front of an mp4 plays alone only when moov comes before mdat', () => {
+  assert.equal(playableHead(glue(box('ftyp'), box('moov'), box('mdat'))), true);
+  assert.equal(playableHead(glue(box('ftyp'), box('mdat'), box('moov'))), false);
+  assert.equal(playableHead(new Uint8Array(4)), false);
+});
+
+test('a reel video that arrives too slowly is cut at the budget, and OCR reads the front that arrived', async () => {
+  const reel = { videoUrl: 'https://cdn/v' };
+  const head = glue(box('ftyp'), box('moov'), box('mdat', 68));
+  const out = await reelVideo(reel, { fetchImpl: stalling([head], 1000), budgetMs: 30 });
+  assert.equal(out.video.bytes.byteLength, 100);
+  assert.equal(out.video.partial, 0.1);
+  // The cut file is handed to frame sampling as partial, and the share is kept in the run.
+  let asked = null;
+  const read = await readScreenText(out.video, { env: OCR_ENV, fetchImpl: vision(['x'], []), sample: async (_, opts) => ((asked = opts), frames(1)) });
+  assert.equal(asked.partial, true);
+  assert.equal(read.partialVideo, 0.1);
+});
+
+test('a cut video whose index is at the end cannot be read, so it is lost for now; a whole one is not partial', async () => {
+  const reel = { videoUrl: 'https://cdn/v' };
+  const tail = glue(box('ftyp'), box('mdat', 84));
+  assert.deepEqual(await reelVideo(reel, { fetchImpl: stalling([tail], 1000), budgetMs: 30 }), { video: null, reason: 'no_video', lost: true });
+  const whole = glue(box('ftyp'), box('moov'), box('mdat'));
+  const quick = async () => ({ ok: true, status: 200, headers: new Headers(), body: (async function* () { yield whole; })() });
+  const out = await reelVideo(reel, { fetchImpl: quick, budgetMs: 1000 });
+  assert.equal(out.video.bytes.byteLength, 48);
+  assert.equal('partial' in out.video, false);
 });
