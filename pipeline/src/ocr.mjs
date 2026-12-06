@@ -56,7 +56,9 @@ const durationFrom = (stderr) => {
 };
 
 // [{ ms, jpeg }] from a video file in memory. The frame at index i shows the video at i * everyMs.
-export async function sampleFrames(bytes, { durationMs = null, ffmpeg = process.env.FFMPEG_PATH || 'ffmpeg' } = {}) {
+// partial: the file is only the front of the video (instagram.mjs), so ffmpeg stops at its cut end with a
+// decoding error; the frames before the cut still count.
+export async function sampleFrames(bytes, { durationMs = null, partial = false, ffmpeg = process.env.FFMPEG_PATH || 'ffmpeg' } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'ocr-'));
   try {
     const input = join(dir, 'video.mp4');
@@ -77,8 +79,8 @@ export async function sampleFrames(bytes, { durationMs = null, ffmpeg = process.
     ).catch((err) => {
       throw ocrError(`ffmpeg could not start: ${err.message}`, 'ocr_tool_missing', false, err);
     });
-    if (out.code !== 0) throw ocrError(`ffmpeg failed: ${out.stderr.trim().slice(0, 300)}`, 'ocr_unreadable');
     const files = (await readdir(dir)).filter((f) => /^f\d+\.jpg$/.test(f)).sort();
+    if (out.code !== 0 && !(partial && files.length)) throw ocrError(`ffmpeg failed: ${out.stderr.trim().slice(0, 300)}`, 'ocr_unreadable');
     const frames = [];
     for (const [i, f] of files.entries()) frames.push({ ms: i * everyMs, jpeg: await readFile(join(dir, f)) });
     if (!frames.length) throw ocrError('ffmpeg returned no frames', 'ocr_unreadable');
@@ -195,7 +197,7 @@ export async function readScreenText(video, { env = process.env, fetchImpl = fet
   const apiKey = env.OPENAI_API_KEY;
   if (!apiKey) throw ocrError('Set OPENAI_API_KEY to read on-screen text.', 'ocr_config');
   const model = env.OCR_MODEL || OCR_MODEL;
-  const { frames, everyMs } = await sample(video.bytes, { durationMs });
+  const { frames, everyMs } = await sample(video.bytes, { durationMs, partial: 'partial' in video });
   // Up to PARALLEL batches are sent at once: one after another, a 90-frame video waited for six replies in a
   // row and this stage took most of a job's time. Texts keep frame order, and one failed batch fails the stage as before.
   const starts = [];
@@ -220,5 +222,8 @@ export async function readScreenText(video, { env = process.env, fetchImpl = fet
   for (const out of outs) for (const k of Object.keys(usage)) usage[k] += out.usage?.[k] ?? 0;
   // A frame a quarter of the way in is the thumbnail of an upload: the first frames are often a black intro.
   const cover = frames[Math.min(frames.length - 1, Math.floor(frames.length / 4))]?.jpeg ?? null;
-  return { segments: ocrSegments(mergeFrameTexts(texts, everyMs)), model, frames: frames.length, everyMs, usage, cover };
+  return {
+    segments: ocrSegments(mergeFrameTexts(texts, everyMs)), model, frames: frames.length, everyMs, usage, cover,
+    ...('partial' in video && { partialVideo: video.partial }),
+  };
 }
